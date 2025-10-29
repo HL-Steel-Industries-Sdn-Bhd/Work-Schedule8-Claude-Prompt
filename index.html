@@ -1,0 +1,512 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>项目排班表</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Arial, sans-serif;
+            background: #f5f7fa;
+            padding: 20px;
+            overflow-x: auto;
+        }
+
+        .header {
+            text-align: center;
+            margin-bottom: 30px;
+        }
+
+        .header h1 {
+            color: #2c3e50;
+            font-size: 36px;
+            margin-bottom: 10px;
+        }
+
+        .header .date {
+            color: #7f8c8d;
+            font-size: 18px;
+        }
+
+        .container {
+            display: flex;
+            gap: 20px;
+            max-width: 1800px;
+            margin: 0 auto;
+        }
+
+        .projects-panel {
+            width: 280px;
+            background: white;
+            border-radius: 12px;
+            padding: 20px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+            max-height: 800px;
+            overflow-y: auto;
+        }
+
+        .projects-panel h2 {
+            color: #2c3e50;
+            font-size: 20px;
+            margin-bottom: 15px;
+            padding-bottom: 10px;
+            border-bottom: 2px solid #3498db;
+        }
+
+        .project-item {
+            background: #ecf0f1;
+            padding: 12px;
+            margin-bottom: 10px;
+            border-radius: 8px;
+            cursor: move;
+            transition: all 0.3s;
+            border-left: 4px solid #3498db;
+        }
+
+        .project-item:hover {
+            background: #d5dbdd;
+            transform: translateX(5px);
+        }
+
+        .project-item .project-name {
+            font-weight: bold;
+            color: #2c3e50;
+            margin-bottom: 5px;
+        }
+
+        .project-item .project-so {
+            font-size: 12px;
+            color: #7f8c8d;
+        }
+
+        .schedule-board {
+            flex: 1;
+            background: white;
+            border-radius: 12px;
+            padding: 20px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+            overflow-x: auto;
+        }
+
+        .schedule-table {
+            width: 100%;
+            border-collapse: separate;
+            border-spacing: 0;
+            position: relative;
+        }
+
+        .schedule-table th {
+            background: #3498db;
+            color: white;
+            padding: 12px 8px;
+            text-align: center;
+            font-weight: 600;
+            font-size: 14px;
+            position: sticky;
+            top: 0;
+            z-index: 10;
+        }
+
+        .schedule-table th:first-child {
+            border-top-left-radius: 8px;
+        }
+
+        .schedule-table th:last-child {
+            border-top-right-radius: 8px;
+        }
+
+        .schedule-table td {
+            border: 1px solid #dfe6e9;
+            padding: 0;
+            height: 50px;
+            min-width: 60px;
+            text-align: center;
+            position: relative;
+            background: white;
+        }
+
+        .schedule-table td:first-child {
+            background: #ecf0f1;
+            font-weight: 600;
+            color: #2c3e50;
+            position: sticky;
+            left: 0;
+            z-index: 5;
+            min-width: 120px;
+        }
+
+        .schedule-table td.rest-time {
+            background: #f8f9fa;
+            color: #95a5a6;
+            font-size: 12px;
+            vertical-align: middle;
+        }
+
+        .schedule-table td.selectable:not(.rest-time):hover {
+            background: #e3f2fd;
+        }
+
+        .schedule-table td.selecting {
+            background: #bbdefb;
+            border: 2px dashed #2196f3;
+        }
+
+        .assigned-project {
+            position: absolute;
+            top: 5px;
+            height: 40px;
+            border-radius: 6px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 5px 10px;
+            font-weight: 600;
+            cursor: pointer;
+            box-shadow: 0 2px 6px rgba(0,0,0,0.15);
+            transition: all 0.2s;
+            z-index: 3;
+            overflow: hidden;
+            word-wrap: break-word;
+            text-align: center;
+            line-height: 1.2;
+        }
+
+        .assigned-project:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 12px rgba(0,0,0,0.2);
+        }
+
+        .drag-ghost {
+            opacity: 0.6;
+            transform: scale(0.8);
+            box-shadow: 0 4px 12px rgba(0,0,0,0.3);
+        }
+
+        .info-text {
+            text-align: center;
+            color: #7f8c8d;
+            margin-top: 20px;
+            font-size: 14px;
+        }
+
+        /* 滚动条样式 */
+        ::-webkit-scrollbar {
+            width: 8px;
+            height: 8px;
+        }
+
+        ::-webkit-scrollbar-track {
+            background: #f1f1f1;
+            border-radius: 4px;
+        }
+
+        ::-webkit-scrollbar-thumb {
+            background: #bdc3c7;
+            border-radius: 4px;
+        }
+
+        ::-webkit-scrollbar-thumb:hover {
+            background: #95a5a6;
+        }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <h1>项目排班表</h1>
+        <div class="date" id="currentDate"></div>
+    </div>
+
+    <div class="container">
+        <div class="projects-panel">
+            <h2>可分配项目</h2>
+            <div id="projectsList"></div>
+        </div>
+
+        <div class="schedule-board">
+            <table class="schedule-table" id="scheduleTable">
+                <thead>
+                    <tr>
+                        <th>员工</th>
+                        <th>8:30</th>
+                        <th>9:30</th>
+                        <th>10:30</th>
+                        <th>11:30</th>
+                        <th>12:00</th>
+                        <th>1:00</th>
+                        <th>2:00</th>
+                        <th>3:00</th>
+                        <th>4:00</th>
+                        <th>5:00</th>
+                        <th>5:30</th>
+                        <th>6:00</th>
+                        <th>7:00</th>
+                        <th>8:00</th>
+                        <th>9:00</th>
+                        <th>10:00</th>
+                    </tr>
+                </thead>
+                <tbody id="scheduleBody"></tbody>
+            </table>
+            <div class="info-text">💡 拖拽左侧项目到格子，支持跨格拖拽 | 点击方块可删除</div>
+        </div>
+    </div>
+
+    <script>
+        // 项目数据
+        const projects = [
+            { name: 'Website Redesign', so: 'SO-004587' },
+            { name: 'Mobile App Development', so: 'SO-004588' },
+            { name: 'Database Migration', so: 'SO-004589' },
+            { name: 'API Integration', so: 'SO-004587' },
+            { name: 'Security Audit', so: 'SO-004590' },
+            { name: 'Performance Optimization', so: 'SO-004588' },
+            { name: 'Cloud Infrastructure', so: 'SO-004591' },
+            { name: 'UI/UX Enhancement', so: 'SO-004587' },
+            { name: 'Testing & QA', so: 'SO-004592' },
+            { name: 'Documentation Update', so: 'SO-004589' }
+        ];
+
+        // 员工列表
+        const employees = [
+            'Albert', 'Aung Thant', 'Azim', 'William', 'Myo', 
+            'Wai Phyo', 'Luna', 'Terrence', 'Yu Jun', 'Bunyao', 'Matthew'
+        ];
+
+        // 休息时段（列索引）
+        const restTimeColumns = [4, 10, 11]; // 12:00, 5:30, 6:00
+
+        // SO颜色映射（柔和色调）
+        const soColors = {
+            'SO-004587': '#FFB3BA',
+            'SO-004588': '#BAFFC9',
+            'SO-004589': '#BAE1FF',
+            'SO-004590': '#FFFFBA',
+            'SO-004591': '#FFDFBA',
+            'SO-004592': '#E0BBE4'
+        };
+
+        // 获取颜色
+        function getColorForSO(so) {
+            return soColors[so] || '#D5D5D5';
+        }
+
+        // 设置当前日期
+        function setCurrentDate() {
+            const now = new Date();
+            const dateStr = `日期：${now.getFullYear()}/${(now.getMonth() + 1).toString().padStart(2, '0')}/${now.getDate().toString().padStart(2, '0')}`;
+            document.getElementById('currentDate').textContent = dateStr;
+        }
+
+        // 渲染项目列表
+        function renderProjects() {
+            const container = document.getElementById('projectsList');
+            projects.forEach((project, index) => {
+                const div = document.createElement('div');
+                div.className = 'project-item';
+                div.draggable = true;
+                div.dataset.projectIndex = index;
+                div.innerHTML = `
+                    <div class="project-name">${project.name}</div>
+                    <div class="project-so">${project.so}</div>
+                `;
+                
+                // 拖拽事件
+                div.addEventListener('dragstart', handleDragStart);
+                div.addEventListener('dragend', handleDragEnd);
+                
+                container.appendChild(div);
+            });
+        }
+
+        // 渲染排班表
+        function renderSchedule() {
+            const tbody = document.getElementById('scheduleBody');
+            employees.forEach((employee, rowIndex) => {
+                const tr = document.createElement('tr');
+                tr.dataset.row = rowIndex;
+                
+                // 员工名称列
+                const nameTd = document.createElement('td');
+                nameTd.textContent = employee;
+                tr.appendChild(nameTd);
+                
+                // 时间格子
+                for (let col = 0; col < 16; col++) {
+                    const td = document.createElement('td');
+                    td.dataset.row = rowIndex;
+                    td.dataset.col = col;
+                    
+                    if (restTimeColumns.includes(col)) {
+                        td.className = 'rest-time';
+                        td.textContent = '休息';
+                    } else {
+                        td.className = 'selectable';
+                        td.addEventListener('mousedown', handleCellMouseDown);
+                        td.addEventListener('mouseenter', handleCellMouseEnter);
+                        td.addEventListener('mouseup', handleCellMouseUp);
+                    }
+                    
+                    tr.appendChild(td);
+                }
+                
+                tbody.appendChild(tr);
+            });
+        }
+
+        // 拖拽状态
+        let draggedProject = null;
+        let isSelecting = false;
+        let selectionStart = null;
+        let selectedCells = [];
+
+        function handleDragStart(e) {
+            draggedProject = projects[e.target.dataset.projectIndex];
+            e.target.classList.add('drag-ghost');
+            e.dataTransfer.effectAllowed = 'copy';
+        }
+
+        function handleDragEnd(e) {
+            e.target.classList.remove('drag-ghost');
+        }
+
+        // 单元格选择
+        function handleCellMouseDown(e) {
+            if (!draggedProject || e.target.classList.contains('rest-time')) return;
+            
+            isSelecting = true;
+            selectionStart = {
+                row: parseInt(e.target.dataset.row),
+                col: parseInt(e.target.dataset.col)
+            };
+            selectedCells = [e.target];
+            e.target.classList.add('selecting');
+            e.preventDefault();
+        }
+
+        function handleCellMouseEnter(e) {
+            if (!isSelecting || !draggedProject) return;
+            
+            const currentRow = parseInt(e.target.dataset.row);
+            const currentCol = parseInt(e.target.dataset.col);
+            
+            // 只允许同一行选择
+            if (currentRow !== selectionStart.row) return;
+            
+            // 清除之前的选择
+            selectedCells.forEach(cell => cell.classList.remove('selecting'));
+            selectedCells = [];
+            
+            // 计算范围
+            const startCol = Math.min(selectionStart.col, currentCol);
+            const endCol = Math.max(selectionStart.col, currentCol);
+            
+            // 选择范围内的格子（跳过休息时段）
+            const row = document.querySelector(`tr[data-row="${currentRow}"]`);
+            for (let col = startCol; col <= endCol; col++) {
+                const cell = row.querySelector(`td[data-col="${col}"]`);
+                if (cell && !cell.classList.contains('rest-time')) {
+                    cell.classList.add('selecting');
+                    selectedCells.push(cell);
+                }
+            }
+        }
+
+        function handleCellMouseUp(e) {
+            if (!isSelecting || !draggedProject || selectedCells.length === 0) {
+                isSelecting = false;
+                return;
+            }
+            
+            // 创建任务方块
+            createProjectBlock(draggedProject, selectedCells);
+            
+            // 清除选择
+            selectedCells.forEach(cell => cell.classList.remove('selecting'));
+            selectedCells = [];
+            isSelecting = false;
+            draggedProject = null;
+        }
+
+        // 创建项目方块
+        function createProjectBlock(project, cells) {
+            if (cells.length === 0) return;
+            
+            const firstCell = cells[0];
+            const lastCell = cells[cells.length - 1];
+            const row = firstCell.parentElement;
+            
+            const startCol = parseInt(firstCell.dataset.col);
+            const endCol = parseInt(lastCell.dataset.col);
+            
+            // 计算位置和宽度
+            const firstCellRect = firstCell.getBoundingClientRect();
+            const lastCellRect = lastCell.getBoundingClientRect();
+            const rowRect = row.getBoundingClientRect();
+            
+            const left = firstCellRect.left - rowRect.left;
+            const width = lastCellRect.right - firstCellRect.left;
+            
+            // 创建方块
+            const block = document.createElement('div');
+            block.className = 'assigned-project';
+            block.style.left = left + 'px';
+            block.style.width = width + 'px';
+            block.style.backgroundColor = getColorForSO(project.so);
+            block.textContent = project.name;
+            block.dataset.startCol = startCol;
+            block.dataset.endCol = endCol;
+            
+            // 自适应字体大小
+            adjustFontSize(block, cells.length);
+            
+            // 删除功能
+            block.addEventListener('click', () => {
+                block.remove();
+            });
+            
+            row.appendChild(block);
+        }
+
+        // 自适应字体大小
+        function adjustFontSize(block, cellCount) {
+            let fontSize;
+            if (cellCount === 1) fontSize = 12;
+            else if (cellCount === 2) fontSize = 16;
+            else if (cellCount === 3) fontSize = 18;
+            else if (cellCount === 4) fontSize = 22;
+            else fontSize = 26;
+            
+            block.style.fontSize = fontSize + 'px';
+            
+            // 检查是否溢出，逐步减小字体
+            setTimeout(() => {
+                while (fontSize > 10 && (block.scrollHeight > block.clientHeight || block.scrollWidth > block.clientWidth)) {
+                    fontSize -= 1;
+                    block.style.fontSize = fontSize + 'px';
+                }
+            }, 0);
+        }
+
+        // 全局鼠标释放（处理拖拽到表格外的情况）
+        document.addEventListener('mouseup', () => {
+            if (isSelecting) {
+                selectedCells.forEach(cell => cell.classList.remove('selecting'));
+                selectedCells = [];
+                isSelecting = false;
+                draggedProject = null;
+            }
+        });
+
+        // 初始化
+        setCurrentDate();
+        renderProjects();
+        renderSchedule();
+    </script>
+</body>
+</html>
